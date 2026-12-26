@@ -11,6 +11,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -142,7 +143,7 @@ export function subscribeUserTrips(
   onError?: (err: Error) => void,
 ): Unsubscribe {
   const path = `users/${uid}/trips`;
-  const q = query(collection(db, path), limit(50));
+  const q = query(collection(db, path), where('ownerId', '==', uid), limit(50));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -175,7 +176,7 @@ export function subscribeTripDetails(
   const pinsPath = `users/${uid}/trips/${tripId}/pins`;
 
   const unsubCities = onSnapshot(
-    query(collection(db, citiesPath), limit(100)),
+    query(collection(db, citiesPath), where('ownerId', '==', uid), limit(100)),
     (snap) => {
       const list = snap.docs
         .map((d) => cityFromDoc(d.id, tripId, d.data() as Record<string, unknown>))
@@ -192,7 +193,7 @@ export function subscribeTripDetails(
   );
 
   const unsubLegs = onSnapshot(
-    query(collection(db, legsPath), limit(100)),
+    query(collection(db, legsPath), where('ownerId', '==', uid), limit(100)),
     (snap) => {
       const list = snap.docs.map((d) => legFromDoc(d.id, tripId, d.data() as Record<string, unknown>));
       handlers.onLegs(list);
@@ -207,7 +208,7 @@ export function subscribeTripDetails(
   );
 
   const unsubPins = onSnapshot(
-    query(collection(db, pinsPath), limit(250)),
+    query(collection(db, pinsPath), where('ownerId', '==', uid), limit(250)),
     (snap) => {
       const list = snap.docs
         .map((d) => pinFromDoc(d.id, tripId, d.data() as Record<string, unknown>))
@@ -270,9 +271,9 @@ export async function deleteTripCascade(uid: string, tripId: string): Promise<vo
   const basePath = `users/${uid}/trips/${tripId}`;
   try {
     const [citiesSnap, legsSnap, pinsSnap] = await Promise.all([
-      getDocs(query(collection(db, `${basePath}/cities`), limit(100))),
-      getDocs(query(collection(db, `${basePath}/legs`), limit(100))),
-      getDocs(query(collection(db, `${basePath}/pins`), limit(250))),
+      getDocs(query(collection(db, `${basePath}/cities`), where('ownerId', '==', uid), limit(100))),
+      getDocs(query(collection(db, `${basePath}/legs`), where('ownerId', '==', uid), limit(100))),
+      getDocs(query(collection(db, `${basePath}/pins`), where('ownerId', '==', uid), limit(250))),
     ]);
 
     const refs = [
@@ -444,7 +445,9 @@ export async function uploadLocalDatasetToCloud(
 export async function hasAnyCloudTrips(uid: string): Promise<boolean> {
   const path = `users/${uid}/trips`;
   try {
-    const snap = await getDocs(query(collection(db, path), limit(1)));
+    const snap = await getDocs(
+      query(collection(db, path), where('ownerId', '==', uid), limit(1)),
+    );
     return !snap.empty;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
