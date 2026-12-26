@@ -1,0 +1,6 @@
+{
+  "name": "Bucket List",
+  "description": "A warm editorial travel journal for planning multi-city itineraries, pinning city locations with notes, and tracking multi-currency trip budgets with cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

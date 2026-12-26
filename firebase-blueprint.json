@@ -1,0 +1,309 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private traveler profile preferences owned strictly by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated Firebase UID owning this profile."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Traveler display name."
+        },
+        "preferredCurrency": {
+          "type": "string",
+          "enum": ["USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "MXN", "THB", "KRW", "BRL", "SGD"],
+          "description": "Default home currency code."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["ownerId", "displayName", "preferredCurrency", "createdAt", "updatedAt"]
+    },
+    "Trip": {
+      "title": "Trip Folio",
+      "description": "A multi-city travel itinerary with currency settings and budget caps.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated Firebase UID owning this trip."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Trip title."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "Short journal subtitle or overview."
+        },
+        "homeCurrency": {
+          "type": "string",
+          "enum": ["USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "MXN", "THB", "KRW", "BRL", "SGD"],
+          "description": "Reporting currency for budget rollups."
+        },
+        "totalBudgetCap": {
+          "type": "number",
+          "description": "Optional total budget ceiling in homeCurrency (0 means unset)."
+        },
+        "categoryCaps": {
+          "type": "object",
+          "description": "Optional per-category budget caps keyed by expense category."
+        },
+        "startDate": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "ISO start date string (YYYY-MM-DD) or empty string."
+        },
+        "endDate": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "ISO end date string (YYYY-MM-DD) or empty string."
+        },
+        "mapStyle": {
+          "type": "string",
+          "enum": ["positron", "liberty"],
+          "description": "Preferred OpenFreeMap style identifier."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["ownerId", "title", "description", "homeCurrency", "totalBudgetCap", "categoryCaps", "startDate", "endDate", "mapStyle", "createdAt", "updatedAt"]
+    },
+    "CityStop": {
+      "title": "City Stop",
+      "description": "An ordered city destination within a trip itinerary.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tripId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "order": {
+          "type": "number"
+        },
+        "nights": {
+          "type": "number"
+        },
+        "arrivalDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "tripId", "name", "country", "latitude", "longitude", "order", "nights", "arrivalDate", "notes", "createdAt", "updatedAt"]
+    },
+    "TransitLeg": {
+      "title": "Transit Leg",
+      "description": "Transportation connection and cost between two consecutive cities.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tripId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromCityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toCityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["flight", "train", "drive", "ferry", "bus"]
+        },
+        "cost": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "MXN", "THB", "KRW", "BRL", "SGD"]
+        },
+        "durationText": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "carrier": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "tripId", "fromCityId", "toCityId", "mode", "cost", "currency", "durationText", "carrier", "notes", "updatedAt"]
+    },
+    "CityPin": {
+      "title": "City Pin",
+      "description": "A pinned point of interest, stay, restaurant, or activity inside a city.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tripId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "enum": ["stay", "food", "sightseeing", "activity", "shopping", "transit", "other"]
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "cost": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "MXN", "THB", "KRW", "BRL", "SGD"]
+        },
+        "dayNumber": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "tripId", "cityId", "title", "category", "latitude", "longitude", "address", "notes", "cost", "currency", "dayNumber", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user's private preferences and profile."
+    },
+    "/users/{userId}/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/Trip" },
+      "description": "Trips created and owned by the user."
+    },
+    "/users/{userId}/trips/{tripId}/cities/{cityId}": {
+      "schema": { "$ref": "#/entities/CityStop" },
+      "description": "Ordered city stops belonging to a trip."
+    },
+    "/users/{userId}/trips/{tripId}/legs/{legId}": {
+      "schema": { "$ref": "#/entities/TransitLeg" },
+      "description": "Inter-city transportation legs and costs for a trip."
+    },
+    "/users/{userId}/trips/{tripId}/pins/{pinId}": {
+      "schema": { "$ref": "#/entities/CityPin" },
+      "description": "City-level pinned locations, field notes, and costs."
+    }
+  }
+}

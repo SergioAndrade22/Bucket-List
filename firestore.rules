@@ -1,0 +1,362 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Reusable primitives
+    // ------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerPath(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidCurrency(code) {
+      return code is string && code in [
+        'USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD',
+        'AUD', 'MXN', 'THB', 'KRW', 'BRL', 'SGD'
+      ];
+    }
+
+    function isValidMode(mode) {
+      return mode is string && mode in ['flight', 'train', 'drive', 'ferry', 'bus'];
+    }
+
+    function isValidPinCategory(cat) {
+      return cat is string && cat in [
+        'stay', 'food', 'sightseeing', 'activity', 'shopping', 'transit', 'other'
+      ];
+    }
+
+    function isValidMapStyle(style) {
+      return style is string && style in ['positron', 'liberty'];
+    }
+
+    function isValidCost(cost) {
+      return (cost is int || cost is float) && cost >= 0 && cost <= 10000000;
+    }
+
+    function isValidLatitude(lat) {
+      return (lat is int || lat is float) && lat >= -85 && lat <= 85;
+    }
+
+    function isValidLongitude(lng) {
+      return (lng is int || lng is float) && lng >= -180 && lng <= 180;
+    }
+
+    function isValidCategoryCaps(caps) {
+      return caps is map && caps.size() <= 8 && caps.keys().hasOnly([
+        'transport', 'stay', 'food', 'sightseeing',
+        'activity', 'shopping', 'transit', 'other'
+      ]);
+    }
+
+    // Master Gate: verify parent trip exists and belongs to the authenticated user
+    function ownsParentTrip(userId, tripId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/trips/$(tripId)) &&
+        get(/databases/$(database)/documents/users/$(userId)/trips/$(tripId)).data.ownerId == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    // Validation Blueprints (called on both create and update)
+    // ------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        isBoundedString(data.displayName, 1, 100) &&
+        isValidCurrency(data.preferredCurrency) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTrip(data, userId) {
+      return data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        isBoundedString(data.title, 1, 100) &&
+        isBoundedString(data.description, 0, 320) &&
+        isValidCurrency(data.homeCurrency) &&
+        isValidCost(data.totalBudgetCap) &&
+        isValidCategoryCaps(data.categoryCaps) &&
+        isBoundedString(data.startDate, 0, 20) &&
+        isBoundedString(data.endDate, 0, 20) &&
+        isValidMapStyle(data.mapStyle) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCityStop(data, userId, tripId) {
+      return data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        data.tripId == tripId &&
+        isValidId(data.tripId) &&
+        isBoundedString(data.name, 1, 80) &&
+        isBoundedString(data.country, 0, 80) &&
+        isValidLatitude(data.latitude) &&
+        isValidLongitude(data.longitude) &&
+        (data.order is int || data.order is float) && data.order >= 0 && data.order <= 500 &&
+        (data.nights is int || data.nights is float) && data.nights >= 0 && data.nights <= 365 &&
+        isBoundedString(data.arrivalDate, 0, 20) &&
+        isBoundedString(data.notes, 0, 1000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTransitLeg(data, userId, tripId) {
+      return data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        data.tripId == tripId &&
+        isValidId(data.tripId) &&
+        isValidId(data.fromCityId) &&
+        isValidId(data.toCityId) &&
+        isValidMode(data.mode) &&
+        isValidCost(data.cost) &&
+        isValidCurrency(data.currency) &&
+        isBoundedString(data.durationText, 0, 40) &&
+        isBoundedString(data.carrier, 0, 80) &&
+        isBoundedString(data.notes, 0, 600) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCityPin(data, userId, tripId) {
+      return data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        data.tripId == tripId &&
+        isValidId(data.tripId) &&
+        isValidId(data.cityId) &&
+        isBoundedString(data.title, 1, 100) &&
+        isValidPinCategory(data.category) &&
+        isValidLatitude(data.latitude) &&
+        isValidLongitude(data.longitude) &&
+        isBoundedString(data.address, 0, 180) &&
+        isBoundedString(data.notes, 0, 1200) &&
+        isValidCost(data.cost) &&
+        isValidCurrency(data.currency) &&
+        (data.dayNumber is int || data.dayNumber is float) && data.dayNumber >= 1 && data.dayNumber <= 365 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Users (Private Profile)
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isOwnerPath(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerified() &&
+        isOwnerPath(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll(['ownerId', 'displayName', 'preferredCurrency', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'displayName', 'preferredCurrency', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isOwnerPath(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredCurrency', 'updatedAt']);
+      allow delete: if false;
+
+      // ------------------------------------------------------------------
+      // Trips
+      // ------------------------------------------------------------------
+      match /trips/{tripId} {
+        allow get: if isOwnerPath(userId) && isValidId(tripId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerified() &&
+          isOwnerPath(userId) &&
+          isValidId(tripId) &&
+          incoming().keys().hasAll([
+            'ownerId', 'title', 'description', 'homeCurrency',
+            'totalBudgetCap', 'categoryCaps', 'startDate', 'endDate',
+            'mapStyle', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'ownerId', 'title', 'description', 'homeCurrency',
+            'totalBudgetCap', 'categoryCaps', 'startDate', 'endDate',
+            'mapStyle', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidTrip(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerified() &&
+          isOwnerPath(userId) &&
+          isValidId(tripId) &&
+          isValidTrip(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'homeCurrency', 'totalBudgetCap',
+            'categoryCaps', 'startDate', 'endDate', 'mapStyle', 'updatedAt'
+          ]);
+        allow delete: if isVerified() &&
+          isOwnerPath(userId) &&
+          isValidId(tripId) &&
+          existing().ownerId == request.auth.uid;
+
+        // ------------------------------------------------------------------
+        // City Stops
+        // ------------------------------------------------------------------
+        match /cities/{cityId} {
+          allow get: if isOwnerPath(userId) && isValidId(tripId) && isValidId(cityId) && existing().ownerId == request.auth.uid;
+          allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isVerified() &&
+            isOwnerPath(userId) &&
+            isValidId(tripId) &&
+            isValidId(cityId) &&
+            incoming().keys().hasAll([
+              'ownerId', 'tripId', 'name', 'country', 'latitude',
+              'longitude', 'order', 'nights', 'arrivalDate', 'notes',
+              'createdAt', 'updatedAt'
+            ]) &&
+            incoming().keys().hasOnly([
+              'ownerId', 'tripId', 'name', 'country', 'latitude',
+              'longitude', 'order', 'nights', 'arrivalDate', 'notes',
+              'createdAt', 'updatedAt'
+            ]) &&
+            isValidCityStop(incoming(), userId, tripId) &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time &&
+            ownsParentTrip(userId, tripId);
+          allow update: if isVerified() &&
+            isOwnerPath(userId) &&
+            isValidId(tripId) &&
+            isValidId(cityId) &&
+            isValidCityStop(incoming(), userId, tripId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().tripId == existing().tripId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'country', 'latitude', 'longitude',
+              'order', 'nights', 'arrivalDate', 'notes', 'updatedAt'
+            ]) &&
+            ownsParentTrip(userId, tripId);
+          allow delete: if isVerified() &&
+            isOwnerPath(userId) &&
+            isValidId(tripId) &&
+            isValidId(cityId) &&
+            existing().ownerId == request.auth.uid;
+        }
+
+        // ------------------------------------------------------------------
+        // Transit Legs
+        // ------------------------------------------------------------------
+        match /legs/{legId} {
+          allow get: if isOwnerPath(userId) && isValidId(tripId) && isValidId(legId) && existing().ownerId == request.auth.uid;
+          allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isVerified() &&
+            isOwnerPath(userId) &&
+            isValidId(tripId) &&
+            isValidId(legId) &&
+            incoming().keys().hasAll([
+              'ownerId', 'tripId', 'fromCityId', 'toCityId', 'mode',
+              'cost', 'currency', 'durationText', 'carrier', 'notes', 'updatedAt'
+            ]) &&
+            incoming().keys().hasOnly([
+              'ownerId', 'tripId', 'fromCityId', 'toCityId', 'mode',
+              'cost', 'currency', 'durationText', 'carrier', 'notes', 'updatedAt'
+            ]) &&
+            isValidTransitLeg(incoming(), userId, tripId) &&
+            incoming().updatedAt == request.time &&
+            ownsParentTrip(userId, tripId);
+          allow update: if isVerified() &&
+            isOwnerPath(userId) &&
+            isValidId(tripId) &&
+            isValidId(legId) &&
+            isValidTransitLeg(incoming(), userId, tripId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().tripId == existing().tripId &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fromCityId', 'toCityId', 'mode', 'cost', 'currency',
+              'durationText', 'carrier', 'notes', 'updatedAt'
+            ]) &&
+            ownsParentTrip(userId, tripId);
+          allow delete: if isVerified() &&
+            isOwnerPath(userId) &&
+            isValidId(tripId) &&
+            isValidId(legId) &&
+            existing().ownerId == request.auth.uid;
+        }
+
+        // ------------------------------------------------------------------
+        // City Pins
+        // ------------------------------------------------------------------
+        match /pins/{pinId} {
+          allow get: if isOwnerPath(userId) && isValidId(tripId) && isValidId(pinId) && existing().ownerId == request.auth.uid;
+          allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isVerified() &&
+            isOwnerPath(userId) &&
+            isValidId(tripId) &&
+            isValidId(pinId) &&
+            incoming().keys().hasAll([
+              'ownerId', 'tripId', 'cityId', 'title', 'category',
+              'latitude', 'longitude', 'address', 'notes', 'cost',
+              'currency', 'dayNumber', 'createdAt', 'updatedAt'
+            ]) &&
+            incoming().keys().hasOnly([
+              'ownerId', 'tripId', 'cityId', 'title', 'category',
+              'latitude', 'longitude', 'address', 'notes', 'cost',
+              'currency', 'dayNumber', 'createdAt', 'updatedAt'
+            ]) &&
+            isValidCityPin(incoming(), userId, tripId) &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time &&
+            ownsParentTrip(userId, tripId);
+          allow update: if isVerified() &&
+            isOwnerPath(userId) &&
+            isValidId(tripId) &&
+            isValidId(pinId) &&
+            isValidCityPin(incoming(), userId, tripId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().tripId == existing().tripId &&
+            incoming().cityId == existing().cityId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'category', 'latitude', 'longitude',
+              'address', 'notes', 'cost', 'currency', 'dayNumber', 'updatedAt'
+            ]) &&
+            ownsParentTrip(userId, tripId);
+          allow delete: if isVerified() &&
+            isOwnerPath(userId) &&
+            isValidId(tripId) &&
+            isValidId(pinId) &&
+            existing().ownerId == request.auth.uid;
+        }
+      }
+    }
+  }
+}
