@@ -191,7 +191,7 @@ service cloud.firestore {
       // Trips
       // ------------------------------------------------------------------
       match /trips/{tripId} {
-        allow get: if isOwnerPath(userId) && isValidId(tripId) && existing().ownerId == request.auth.uid;
+        allow get: if isOwnerPath(userId) && isValidId(tripId) && (resource == null || existing().ownerId == request.auth.uid);
         allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
         allow create: if isVerified() &&
           isOwnerPath(userId) &&
@@ -229,7 +229,7 @@ service cloud.firestore {
         // City Stops
         // ------------------------------------------------------------------
         match /cities/{cityId} {
-          allow get: if isOwnerPath(userId) && isValidId(tripId) && isValidId(cityId) && existing().ownerId == request.auth.uid;
+          allow get: if isOwnerPath(userId) && isValidId(tripId) && isValidId(cityId) && (resource == null || existing().ownerId == request.auth.uid);
           allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
           allow create: if isVerified() &&
             isOwnerPath(userId) &&
@@ -274,7 +274,7 @@ service cloud.firestore {
         // Transit Legs
         // ------------------------------------------------------------------
         match /legs/{legId} {
-          allow get: if isOwnerPath(userId) && isValidId(tripId) && isValidId(legId) && existing().ownerId == request.auth.uid;
+          allow get: if isOwnerPath(userId) && isValidId(tripId) && isValidId(legId) && (resource == null || existing().ownerId == request.auth.uid);
           allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
           allow create: if isVerified() &&
             isOwnerPath(userId) &&
@@ -315,7 +315,7 @@ service cloud.firestore {
         // City Pins
         // ------------------------------------------------------------------
         match /pins/{pinId} {
-          allow get: if isOwnerPath(userId) && isValidId(tripId) && isValidId(pinId) && existing().ownerId == request.auth.uid;
+          allow get: if isOwnerPath(userId) && isValidId(tripId) && isValidId(pinId) && (resource == null || existing().ownerId == request.auth.uid);
           allow list: if isOwnerPath(userId) && existing().ownerId == request.auth.uid;
           allow create: if isVerified() &&
             isOwnerPath(userId) &&

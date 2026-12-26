@@ -16,6 +16,7 @@ import { TopBar } from './components/TopBar';
 import { auth, googleProvider, testConnection } from './lib/firebase';
 import {
   deleteTripCascade,
+  ensureTripInCloud,
   ensureUserProfile,
   hasAnyCloudTrips,
   removeCityDoc,
@@ -52,6 +53,8 @@ function BucketListWorkspace() {
   const [uploading, setUploading] = useState(false);
   const pendingLocalRef = useRef<TravelDataset | null>(null);
   const debounceTimersRef = useRef<Map<string, number>>(new Map());
+  const knownCloudTripIdsRef = useRef<Set<string>>(new Set());
+  const inflightTripEnsureRef = useRef<Map<string, Promise<void>>>(new Map());
 
   // Run Firestore connectivity check and load initial FX rates for active trip
   useEffect(() => {
@@ -99,31 +102,78 @@ function BucketListWorkspace() {
     if (!authReady || !user) return;
     const uid = user.uid;
 
+    const ensureParentTrip = (tripId: string): Promise<void> => {
+      if (knownCloudTripIdsRef.current.has(tripId)) return Promise.resolve();
+      const existing = inflightTripEnsureRef.current.get(tripId);
+      if (existing) return existing;
+      const promise = ensureTripInCloud(uid, getLocalDataset(), tripId)
+        .then(() => {
+          knownCloudTripIdsRef.current.add(tripId);
+        })
+        .finally(() => {
+          inflightTripEnsureRef.current.delete(tripId);
+        });
+      inflightTripEnsureRef.current.set(tripId, promise);
+      return promise;
+    };
+
     registerCloudSyncAdapter({
       onTripSave: (trip, isNew) => {
-        scheduleWrite(`trip:${trip.id}`, () => saveTripDoc(uid, trip, isNew), isNew ? 0 : 700);
+        scheduleWrite(
+          `trip:${trip.id}`,
+          async () => {
+            await saveTripDoc(uid, trip, isNew);
+            knownCloudTripIdsRef.current.add(trip.id);
+          },
+          isNew ? 0 : 700,
+        );
       },
       onTripDelete: (tripId) => {
+        knownCloudTripIdsRef.current.delete(tripId);
         void deleteTripCascade(uid, tripId)
           .then(() => setSyncStatus('synced'))
           .catch(() => setSyncStatus('error'));
       },
       onCitySave: (city, isNew) => {
-        scheduleWrite(`city:${city.id}`, () => saveCityDoc(uid, city, isNew), isNew ? 0 : 650);
+        scheduleWrite(
+          `city:${city.id}`,
+          async () => {
+            await ensureParentTrip(city.tripId);
+            await saveCityDoc(uid, city, isNew);
+          },
+          isNew ? 0 : 650,
+        );
       },
       onCityDelete: (tripId, cityId) => {
+        if (!knownCloudTripIdsRef.current.has(tripId)) return;
         void removeCityDoc(uid, tripId, cityId).catch(() => setSyncStatus('error'));
       },
       onLegSave: (leg) => {
-        scheduleWrite(`leg:${leg.id}`, () => saveLegDoc(uid, leg), 650);
+        scheduleWrite(
+          `leg:${leg.id}`,
+          async () => {
+            await ensureParentTrip(leg.tripId);
+            await saveLegDoc(uid, leg);
+          },
+          650,
+        );
       },
       onLegDelete: (tripId, legId) => {
+        if (!knownCloudTripIdsRef.current.has(tripId)) return;
         void removeLegDoc(uid, tripId, legId).catch(() => setSyncStatus('error'));
       },
       onPinSave: (pin, isNew) => {
-        scheduleWrite(`pin:${pin.id}`, () => savePinDoc(uid, pin, isNew), isNew ? 0 : 650);
+        scheduleWrite(
+          `pin:${pin.id}`,
+          async () => {
+            await ensureParentTrip(pin.tripId);
+            await savePinDoc(uid, pin, isNew);
+          },
+          isNew ? 0 : 650,
+        );
       },
       onPinDelete: (tripId, pinId) => {
+        if (!knownCloudTripIdsRef.current.has(tripId)) return;
         void removePinDoc(uid, tripId, pinId).catch(() => setSyncStatus('error'));
       },
     });
@@ -152,6 +202,7 @@ function BucketListWorkspace() {
         unsubTrips = subscribeUserTrips(
           uid,
           (cloudTrips) => {
+            knownCloudTripIdsRef.current = new Set(cloudTrips.map((t) => t.id));
             if (cloudTrips.length > 0) {
               applyCloudTrips(cloudTrips);
             }
@@ -171,6 +222,8 @@ function BucketListWorkspace() {
       active = false;
       unsubTrips?.();
       registerCloudSyncAdapter(null);
+      knownCloudTripIdsRef.current.clear();
+      inflightTripEnsureRef.current.clear();
       debounceTimersRef.current.forEach((t) => window.clearTimeout(t));
       debounceTimersRef.current.clear();
     };

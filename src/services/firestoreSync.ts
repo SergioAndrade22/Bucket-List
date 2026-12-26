@@ -234,32 +234,26 @@ export function subscribeTripDetails(
 export async function saveTripDoc(uid: string, trip: Trip, isNew: boolean): Promise<void> {
   const path = `users/${uid}/trips/${trip.id}`;
   const ref = doc(db, path);
+  const mutableFields = {
+    title: clampText(trip.title, FIELD_LIMITS.tripTitleMax) || 'Untitled Trip',
+    description: clampText(trip.description, FIELD_LIMITS.tripDescriptionMax),
+    homeCurrency: normalizeCurrency(trip.homeCurrency, 'USD'),
+    totalBudgetCap: clampCost(trip.totalBudgetCap),
+    categoryCaps: sanitizeCategoryCaps(trip.categoryCaps),
+    startDate: clampText(trip.startDate, FIELD_LIMITS.dateMax),
+    endDate: clampText(trip.endDate, FIELD_LIMITS.dateMax),
+    mapStyle: normalizeMapStyle(trip.mapStyle),
+    updatedAt: serverTimestamp(),
+  };
   try {
-    if (isNew) {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, mutableFields);
+    } else {
       await setDoc(ref, {
         ownerId: uid,
-        title: clampText(trip.title, FIELD_LIMITS.tripTitleMax) || 'Untitled Trip',
-        description: clampText(trip.description, FIELD_LIMITS.tripDescriptionMax),
-        homeCurrency: normalizeCurrency(trip.homeCurrency, 'USD'),
-        totalBudgetCap: clampCost(trip.totalBudgetCap),
-        categoryCaps: sanitizeCategoryCaps(trip.categoryCaps),
-        startDate: clampText(trip.startDate, FIELD_LIMITS.dateMax),
-        endDate: clampText(trip.endDate, FIELD_LIMITS.dateMax),
-        mapStyle: normalizeMapStyle(trip.mapStyle),
+        ...mutableFields,
         createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await updateDoc(ref, {
-        title: clampText(trip.title, FIELD_LIMITS.tripTitleMax) || 'Untitled Trip',
-        description: clampText(trip.description, FIELD_LIMITS.tripDescriptionMax),
-        homeCurrency: normalizeCurrency(trip.homeCurrency, 'USD'),
-        totalBudgetCap: clampCost(trip.totalBudgetCap),
-        categoryCaps: sanitizeCategoryCaps(trip.categoryCaps),
-        startDate: clampText(trip.startDate, FIELD_LIMITS.dateMax),
-        endDate: clampText(trip.endDate, FIELD_LIMITS.dateMax),
-        mapStyle: normalizeMapStyle(trip.mapStyle),
-        updatedAt: serverTimestamp(),
       });
     }
   } catch (error) {
@@ -298,33 +292,27 @@ export async function deleteTripCascade(uid: string, tripId: string): Promise<vo
 export async function saveCityDoc(uid: string, city: CityStop, isNew: boolean): Promise<void> {
   const path = `users/${uid}/trips/${city.tripId}/cities/${city.id}`;
   const ref = doc(db, path);
+  const mutableFields = {
+    name: clampText(city.name, FIELD_LIMITS.cityNameMax) || 'City',
+    country: clampText(city.country, FIELD_LIMITS.countryMax),
+    latitude: clampLat(city.latitude),
+    longitude: clampLng(city.longitude),
+    order: clampInt(city.order, 0, 500, 0),
+    nights: clampInt(city.nights, 0, FIELD_LIMITS.maxNights, 2),
+    arrivalDate: clampText(city.arrivalDate, FIELD_LIMITS.dateMax),
+    notes: clampText(city.notes, FIELD_LIMITS.cityNotesMax),
+    updatedAt: serverTimestamp(),
+  };
   try {
-    if (isNew) {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, mutableFields);
+    } else {
       await setDoc(ref, {
         ownerId: uid,
         tripId: city.tripId,
-        name: clampText(city.name, FIELD_LIMITS.cityNameMax) || 'City',
-        country: clampText(city.country, FIELD_LIMITS.countryMax),
-        latitude: clampLat(city.latitude),
-        longitude: clampLng(city.longitude),
-        order: clampInt(city.order, 0, 500, 0),
-        nights: clampInt(city.nights, 0, FIELD_LIMITS.maxNights, 2),
-        arrivalDate: clampText(city.arrivalDate, FIELD_LIMITS.dateMax),
-        notes: clampText(city.notes, FIELD_LIMITS.cityNotesMax),
+        ...mutableFields,
         createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await updateDoc(ref, {
-        name: clampText(city.name, FIELD_LIMITS.cityNameMax) || 'City',
-        country: clampText(city.country, FIELD_LIMITS.countryMax),
-        latitude: clampLat(city.latitude),
-        longitude: clampLng(city.longitude),
-        order: clampInt(city.order, 0, 500, 0),
-        nights: clampInt(city.nights, 0, FIELD_LIMITS.maxNights, 2),
-        arrivalDate: clampText(city.arrivalDate, FIELD_LIMITS.dateMax),
-        notes: clampText(city.notes, FIELD_LIMITS.cityNotesMax),
-        updatedAt: serverTimestamp(),
       });
     }
   } catch (error) {
@@ -374,36 +362,29 @@ export async function removeLegDoc(uid: string, tripId: string, legId: string): 
 export async function savePinDoc(uid: string, pin: CityPin, isNew: boolean): Promise<void> {
   const path = `users/${uid}/trips/${pin.tripId}/pins/${pin.id}`;
   const ref = doc(db, path);
+  const mutableFields = {
+    title: clampText(pin.title, FIELD_LIMITS.pinTitleMax) || 'Pinned Place',
+    category: normalizePinCategory(pin.category),
+    latitude: clampLat(pin.latitude),
+    longitude: clampLng(pin.longitude),
+    address: clampText(pin.address, FIELD_LIMITS.addressMax),
+    notes: clampText(pin.notes, FIELD_LIMITS.pinNotesMax),
+    cost: clampCost(pin.cost),
+    currency: normalizeCurrency(pin.currency, 'USD'),
+    dayNumber: clampInt(pin.dayNumber, 1, FIELD_LIMITS.maxDayNumber, 1),
+    updatedAt: serverTimestamp(),
+  };
   try {
-    if (isNew) {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, mutableFields);
+    } else {
       await setDoc(ref, {
         ownerId: uid,
         tripId: pin.tripId,
         cityId: pin.cityId,
-        title: clampText(pin.title, FIELD_LIMITS.pinTitleMax) || 'Pinned Place',
-        category: normalizePinCategory(pin.category),
-        latitude: clampLat(pin.latitude),
-        longitude: clampLng(pin.longitude),
-        address: clampText(pin.address, FIELD_LIMITS.addressMax),
-        notes: clampText(pin.notes, FIELD_LIMITS.pinNotesMax),
-        cost: clampCost(pin.cost),
-        currency: normalizeCurrency(pin.currency, 'USD'),
-        dayNumber: clampInt(pin.dayNumber, 1, FIELD_LIMITS.maxDayNumber, 1),
+        ...mutableFields,
         createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await updateDoc(ref, {
-        title: clampText(pin.title, FIELD_LIMITS.pinTitleMax) || 'Pinned Place',
-        category: normalizePinCategory(pin.category),
-        latitude: clampLat(pin.latitude),
-        longitude: clampLng(pin.longitude),
-        address: clampText(pin.address, FIELD_LIMITS.addressMax),
-        notes: clampText(pin.notes, FIELD_LIMITS.pinNotesMax),
-        cost: clampCost(pin.cost),
-        currency: normalizeCurrency(pin.currency, 'USD'),
-        dayNumber: clampInt(pin.dayNumber, 1, FIELD_LIMITS.maxDayNumber, 1),
-        updatedAt: serverTimestamp(),
       });
     }
   } catch (error) {
@@ -420,6 +401,30 @@ export async function removePinDoc(uid: string, tripId: string, pinId: string): 
   }
 }
 
+export async function ensureTripInCloud(
+  uid: string,
+  dataset: TravelDataset,
+  tripId: string,
+): Promise<void> {
+  const trip = dataset.trips.find((t) => t.id === tripId);
+  if (!trip) return;
+
+  const tripPath = `users/${uid}/trips/${trip.id}`;
+  const tripSnap = await getDoc(doc(db, tripPath));
+  if (tripSnap.exists()) return;
+
+  await saveTripDoc(uid, trip, true);
+  const tripCities = dataset.cities.filter((c) => c.tripId === trip.id);
+  const tripLegs = dataset.legs.filter((l) => l.tripId === trip.id);
+  const tripPins = dataset.pins.filter((p) => p.tripId === trip.id);
+
+  await Promise.all([
+    ...tripCities.map((c) => saveCityDoc(uid, c, true)),
+    ...tripLegs.map((l) => saveLegDoc(uid, l)),
+    ...tripPins.map((p) => savePinDoc(uid, p, true)),
+  ]);
+}
+
 export async function uploadLocalDatasetToCloud(
   uid: string,
   dataset: TravelDataset,
@@ -432,12 +437,11 @@ export async function uploadLocalDatasetToCloud(
     const tripLegs = dataset.legs.filter((l) => l.tripId === trip.id);
     const tripPins = dataset.pins.filter((p) => p.tripId === trip.id);
 
-    const ops: Promise<void>[] = [
+    await Promise.all([
       ...tripCities.map((c) => saveCityDoc(uid, c, true)),
       ...tripLegs.map((l) => saveLegDoc(uid, l)),
       ...tripPins.map((p) => savePinDoc(uid, p, true)),
-    ];
-    await Promise.all(ops);
+    ]);
   }
   return count;
 }
